@@ -7,7 +7,7 @@ import SearchBar from '../components/SearchBar';
 import SitesTable from '../components/SitesTable';
 import AddSiteModal from '../components/AddSiteModal';
 import Dashboard from './Dashboard';
-// --- THIS IS THE FIX: Added 'getScanResult' to the import list ---
+
 import { getSites, addSite, updateSite, deleteSite,getScanResult, getJobStatus } from '../services/api';
 
 const SitesManagement = () => {
@@ -21,7 +21,7 @@ const SitesManagement = () => {
   const [error, setError] = useState(null);
   const [scanData, setScanData] = useState(null);
   const [submitting, setSubmitting] = useState(false);
-  const [editingSite, setEditingSite] = useState(null); // State to track editing
+  const [editingSite, setEditingSite] = useState(null); 
   const [formData, setFormData] = useState({ siteUrl: '', version: '', ownerName: '', ownerEmail: '', type: 'ROOT' });
 
   useEffect(() => {
@@ -54,7 +54,7 @@ const SitesManagement = () => {
       siteUrl: site.url,
       version: site.version,
       ownerName: site.owner,
-      ownerEmail: site.ownerEmail || '', // Ensure ownerEmail is passed from API
+      ownerEmail: site.ownerEmail || '', 
       type: site.type
     });
     setShowAddModal(true);
@@ -70,7 +70,7 @@ const SitesManagement = () => {
     setError(null);
     try {
       if (editingSite) {
-        // --- EDIT LOGIC ---
+      
         await updateSite(editingSite.id, {
           version: formData.version,
           owner_name: formData.ownerName,
@@ -79,7 +79,7 @@ const SitesManagement = () => {
         });
         alert('✓ Site updated successfully!');
       } else {
-        // --- ADD LOGIC ---
+       
         await addSite({ url: formData.siteUrl, ...formData });
         alert('✓ Site added successfully and scan initiated!');
       }
@@ -109,7 +109,7 @@ const SitesManagement = () => {
   const handleRescan = async (siteToRescan) => {
     if (window.confirm(`Are you sure you want to re-scan ${siteToRescan.url}?`)) {
       try {
-        // We need the full site object, which we get from selectedSite
+       
         const fullSiteDetails = sites.find(s => s.id === siteToRescan.id);
         if (!fullSiteDetails) {
             alert('Could not find site details to initiate re-scan.');

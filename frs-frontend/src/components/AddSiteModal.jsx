@@ -5,7 +5,6 @@ const AddSiteModal = ({ showModal, onClose, formData, setFormData, onSubmit, loa
   if (!showModal) return null;
 
   return (
-    // 1. This is the main overlay with the onClose handler.
     <div 
       className="fixed inset-0 bg bg-opacity-5 backdrop-blur flex items-center justify-center z-50 p-4"
       onClick={onClose}
@@ -136,7 +135,6 @@ const AddSiteModal = ({ showModal, onClose, formData, setFormData, onSubmit, loa
                 <span>{isEditing ? 'Updating...' : 'Submitting...'}</span>
               </>
             ) : (
-              // --- FIX #4: Dynamic button text ---
               isEditing ? 'Update Site' : 'Add Site & Scan'
             )}
           </button>

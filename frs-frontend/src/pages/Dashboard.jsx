@@ -78,7 +78,7 @@ const CookieScanDashboard = ({
       const advertisingCount = summaryByCategory.Advertising || 0;
       const insecureCount = cookies.filter(c => !c.secure).length;
       
-      // Safe URL parsing
+  
       let thirdPartyCount = 0;
       try {
         const hostname = new URL(scanResult.url).hostname;
@@ -91,7 +91,7 @@ const CookieScanDashboard = ({
       return Math.round(score);
     } catch (error) {
       console.error('Risk score calculation error:', error);
-      return 50; // Default score
+      return 50; 
     }
   }, [scanResult, cookies, summaryByCategory]);
 
@@ -119,7 +119,7 @@ const CookieScanDashboard = ({
     color: CATEGORY_COLORS[name] || '#6b7280'
   }));
 
-  // Calculate party distribution safely
+
   let firstPartyCount = 0;
   let thirdPartyCount = 0;
   try {

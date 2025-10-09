@@ -13,7 +13,6 @@ app = FastAPI(title="Cookie Scanner API")
 
 @app.on_event("startup")
 def on_startup():
-    """Create database tables on startup if they don't exist."""
     Base.metadata.create_all(bind=engine)
 
 app.add_middleware(
@@ -31,7 +30,6 @@ def read_root():
 
 @app.post("/scan", response_model=JobResponse)
 def create_scan(scan_request: ScanRequest, db: Session = Depends(get_db)):
-    """Finds or creates a site, then initiates a scan job."""
     try:
         site = db.query(Site).filter(Site.url == str(scan_request.url)).first()
 
@@ -71,7 +69,6 @@ def create_scan(scan_request: ScanRequest, db: Session = Depends(get_db)):
     
 @app.get("/sites")
 def get_sites(db: Session = Depends(get_db)):
-    """Get all registered sites with their latest scan status."""
     try:
         sites_with_jobs = db.query(Site).options(
             joinedload(Site.jobs)
@@ -104,7 +101,6 @@ def get_sites(db: Session = Depends(get_db)):
 
 @app.put("/site/{site_id}")
 def update_site(site_id: str, site_update: SiteUpdateRequest, db: Session = Depends(get_db)):
-    """Update an existing site's details."""
     site = db.query(Site).filter(Site.id == site_id).first()
     if not site:
         raise HTTPException(status_code=404, detail="Site not found")
@@ -119,7 +115,6 @@ def update_site(site_id: str, site_update: SiteUpdateRequest, db: Session = Depe
 
 @app.delete("/site/{site_id}", status_code=204)
 def delete_site(site_id: str, db: Session = Depends(get_db)):
-    """Delete a site and all its associated jobs and cookies."""
     site = db.query(Site).filter(Site.id == site_id).first()
     if not site:
         raise HTTPException(status_code=404, detail="Site not found")
@@ -131,7 +126,6 @@ def delete_site(site_id: str, db: Session = Depends(get_db)):
 
 @app.get("/result/{job_id}", response_model=dict)
 def get_scan_result(job_id: str, db: Session = Depends(get_db)):
-    """Get complete scan result for a specific job."""
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -168,7 +162,6 @@ def get_scan_result(job_id: str, db: Session = Depends(get_db)):
     
 @app.get("/status/{job_id}", response_model=dict)
 def get_job_status(job_id: str, db: Session = Depends(get_db)):
-    """Get the status of a specific job."""
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")

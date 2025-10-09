@@ -1,7 +1,6 @@
 import React from 'react';
 import SiteTableRow from './SiteTableRow';
 
-// --- FIX #1: Accept onEdit and onDelete as props ---
 const SitesTable = ({ sites, onViewDetails, onEdit, onDelete }) => {
   return (
     <div className="bg-white rounded-lg shadow overflow-hidden">

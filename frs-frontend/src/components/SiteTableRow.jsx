@@ -2,19 +2,17 @@ import React, { useState, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { MoreVertical, Eye, Edit, Trash2 } from 'lucide-react';
 
-// A new Portal component for the dropdown menu
+
 const DropdownMenu = ({ targetRect, onClose, children }) => {
-  // Check if there's enough space below the button to open downwards
-  const isUp = (window.innerHeight - targetRect.bottom) < 150; // 150px is about the menu's height
   
-  // Calculate the position based on the button's location
+  const isUp = (window.innerHeight - targetRect.bottom) < 150; 
+
   const style = {
-    top: isUp ? 'auto' : `${targetRect.bottom + window.scrollY + 5}px`, // 5px margin
+    top: isUp ? 'auto' : `${targetRect.bottom + window.scrollY + 5}px`, 
     bottom: isUp ? `${window.innerHeight - targetRect.top - window.scrollY + 5}px` : 'auto',
-    left: `${targetRect.left - 160}px`, // Positioned to the left of the button
+    left: `${targetRect.left - 160}px`, 
   };
 
-  // ReactDOM.createPortal teleports the menu to the end of the document body
   return ReactDOM.createPortal(
     <>
       <div className="fixed inset-0 z-40" onClick={onClose} />
@@ -40,7 +38,6 @@ const SiteTableRow = ({ site, index, onViewDetails, onEdit }) => {
   //   setShowDropdown(!showDropdown);
   // };
 
-  // These functions remain the same
   const getScanStatusColor = (status) => {
     const colors = { 'COMPLETED': 'bg-green-100 text-green-700', 'RUNNING': 'bg-blue-100 text-blue-700', 'FAILED': 'bg-red-100 text-red-700', 'PENDING': 'bg-yellow-100 text-yellow-700', 'QUEUED': 'bg-gray-100 text-gray-700', 'ENRICHING': 'bg-purple-100 text-purple-700' };
     return colors[status] || 'bg-gray-100 text-gray-700';
@@ -61,7 +58,7 @@ const SiteTableRow = ({ site, index, onViewDetails, onEdit }) => {
       <td className="px-4 py-3"><span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(site.status)}`}>{site.status}</span></td>
       <td className="px-4 py-3">
         <button 
-          ref={buttonRef} // Attach the ref to the button
+          ref={buttonRef} 
           onClick={() => setShowDropdown(true)}
           className="p-1 hover:bg-gray-200 rounded-full"
         >

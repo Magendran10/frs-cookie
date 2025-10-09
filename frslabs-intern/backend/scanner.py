@@ -25,8 +25,7 @@ class PlaywrightScanner:
             user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36'
         )
         page = await context.new_page()
-        
-        # --- ADDED BACK: Logic to capture Set-Cookie headers ---
+  
         set_cookie_headers = []
         async def handle_response(response):
             try:
@@ -40,7 +39,6 @@ class PlaywrightScanner:
                 print(f"Could not get headers for {response.url}: {e}")
 
         page.on('response', handle_response)
-        # --- END OF ADDED BACK CODE ---
 
         try:
             await page.goto(url, wait_until='domcontentloaded', timeout=60000)
@@ -48,10 +46,8 @@ class PlaywrightScanner:
             await self._auto_scroll(page)
             await self._click_consent_button(page)
             
-            # Collect cookies from browser context (most comprehensive method)
             browser_cookies = await context.cookies()
             
-            # --- ADDED BACK: Collect cookies from document.cookie ---
             js_cookies = await page.evaluate("document.cookie")
             
             return {
@@ -60,8 +56,7 @@ class PlaywrightScanner:
                 'set_cookie_headers': set_cookie_headers,
                 'visited_url': url
             }
-            # --- END OF ADDED BACK CODE ---
-        
+           
         finally:
             await context.close()
     

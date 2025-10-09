@@ -10,7 +10,6 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.dialects.postgresql import UUID
 import uuid
 
-# Use a single Base for all models, imported from database.py
 from database import Base
 
 class JobStatus(str, Enum):
@@ -20,7 +19,6 @@ class JobStatus(str, Enum):
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
 
-# Pydantic models (for API requests/responses)
 class ScanOptions(BaseModel):
     accept_consent: bool = False
     simulate_user_actions: List[str] = ["scroll"]
@@ -44,8 +42,6 @@ class SiteUpdateRequest(BaseModel):
     owner_name: str
     owner_email: str
     type: str
-
-# --- SQLAlchemy Models (for Database Tables) ---
 
 class Site(Base):
     """Master table for all registered websites."""
@@ -111,10 +107,7 @@ class EnrichedCookieDB(Base):
     base_domain = Column(Text)
     description = Column(Text)
     type = Column(Text)
-    
-    # --- ADDED THIS LINE ---
     confidence = Column(Float)
-    
     duration_iso = Column(Text)
     duration_human = Column(Text)
     kb_source = Column(Text)
