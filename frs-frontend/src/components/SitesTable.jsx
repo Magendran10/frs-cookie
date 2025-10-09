@@ -1,7 +1,8 @@
 import React from 'react';
 import SiteTableRow from './SiteTableRow';
 
-const SitesTable = ({ sites, onViewDetails }) => {
+// --- FIX #1: Accept onEdit and onDelete as props ---
+const SitesTable = ({ sites, onViewDetails, onEdit, onDelete }) => {
   return (
     <div className="bg-white rounded-lg shadow overflow-hidden">
       <div className="overflow-x-auto">
@@ -28,6 +29,8 @@ const SitesTable = ({ sites, onViewDetails }) => {
                 site={site} 
                 index={index}
                 onViewDetails={onViewDetails}
+                onEdit={onEdit}
+                onDelete={onDelete}
               />
             ))}
           </tbody>

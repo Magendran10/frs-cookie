@@ -3,6 +3,7 @@
 Script to list all available Gemini models for your API key
 Run this to see which models you can actually use
 """
+#list_models.py
 
 import google.generativeai as genai
 import os

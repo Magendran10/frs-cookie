@@ -1,159 +1,184 @@
-# ============= main.py =============
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, Session
-from models import Base, Job, EnrichedCookieDB, ScanRequest, JobResponse, EnrichedCookie, JobStatus
-from worker import process_scan_job
-import os
+from sqlalchemy.orm import Session, joinedload
 from typing import List
 import uuid
 
 
-# Database setup
-DATABASE_URL = os.getenv('DATABASE_URL', 'postgresql://postgres:1111@localhost/cookiedb')
-engine = create_engine(DATABASE_URL)
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+from models import ScanRequest, JobResponse, Site, Job, EnrichedCookieDB, RawCookie, JobStatus,SiteUpdateRequest
+from database import get_db, engine, Base
+from worker import process_scan_job
 
-# Create tables
-Base.metadata.create_all(bind=engine)
+app = FastAPI(title="Cookie Scanner API")
 
-# FastAPI app
-app = FastAPI(
-    title="Cookie Inventory Service",
-    description="Comprehensive cookie analysis with AI-powered enrichment",
-    version="1.0.0"
-)
+@app.on_event("startup")
+def on_startup():
+    """Create database tables on startup if they don't exist."""
+    Base.metadata.create_all(bind=engine)
 
-# CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
-# Dependency
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
-@app.get("/health")
-def health_check():
-    """Health check endpoint"""
-    return {"status": "healthy", "service": "cookie-inventory"}
+@app.get("/")
+def read_root():
+    return {"message": "Cookie Scanner API is running"}
 
 @app.post("/scan", response_model=JobResponse)
-def create_scan_job(request: ScanRequest, db: Session = Depends(get_db)):
-    """Create a new scan job"""
-    
-    # Create job
-    job = Job(
-        id=uuid.uuid4(),
-        url=str(request.url),
-        status=JobStatus.QUEUED,
-        options=request.options.dict()
-    )
-    db.add(job)
-    db.commit()
-    db.refresh(job)
-    
-    # Enqueue job
-    process_scan_job.delay(str(job.id))
-    
-    return JobResponse(
-        job_id=str(job.id),
-        status=job.status,
-        estimated_time_seconds=30
-    )
+def create_scan(scan_request: ScanRequest, db: Session = Depends(get_db)):
+    """Finds or creates a site, then initiates a scan job."""
+    try:
+        site = db.query(Site).filter(Site.url == str(scan_request.url)).first()
 
-@app.get("/status/{job_id}")
-def get_job_status(job_id: str, db: Session = Depends(get_db)):
-    """Get job status"""
+        if not site:
+            site = Site(
+                url=str(scan_request.url),
+                type=scan_request.type,
+                version=scan_request.version,
+                owner_name=scan_request.ownerName,
+                owner_email=scan_request.ownerEmail,
+            )
+            db.add(site)
+            db.commit()
+            db.refresh(site)
+
+        new_job = Job(
+            site_id=site.id,
+            status=JobStatus.QUEUED
+        )
+        db.add(new_job)
+        db.commit()
+        db.refresh(new_job)
+        
+        site.last_scan_job_id = new_job.id
+        db.commit()
+        
+        process_scan_job.delay(str(new_job.id))
+        
+        return JobResponse(
+            job_id=str(new_job.id),
+            status=new_job.status
+        )
+        
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Failed to create scan: {str(e)}")
+    
+@app.get("/sites")
+def get_sites(db: Session = Depends(get_db)):
+    """Get all registered sites with their latest scan status."""
+    try:
+        sites_with_jobs = db.query(Site).options(
+            joinedload(Site.jobs)
+        ).order_by(Site.created_at.desc()).all()
+
+        results = []
+        for i, site in enumerate(sites_with_jobs):
+            latest_job = None
+            if site.last_scan_job_id:
+                latest_job = next((job for job in site.jobs if job.id == site.last_scan_job_id), None)
+
+            results.append({
+                "id": str(site.id),
+                "siteId": f"WEB{str(i + 1).zfill(3)}",
+                "url": site.url,
+                "scanStatus": latest_job.status if latest_job else "PENDING",
+                "type": site.type,
+                "version": site.version,
+                "owner": site.owner_name,
+                "created": site.created_at.strftime("%d/%m/%Y %H:%M:%S"),
+                "updated": site.updated_at.strftime("%d/%m/%Y %H:%M:%S"),
+                "status": "PUBLISHED" if latest_job and latest_job.status == JobStatus.COMPLETED else "PENDING",
+                "lastScanJobId": str(site.last_scan_job_id) if site.last_scan_job_id else None
+            })
+        return results
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to fetch sites: {str(e)}")
+    
+
+@app.put("/site/{site_id}")
+def update_site(site_id: str, site_update: SiteUpdateRequest, db: Session = Depends(get_db)):
+    """Update an existing site's details."""
+    site = db.query(Site).filter(Site.id == site_id).first()
+    if not site:
+        raise HTTPException(status_code=404, detail="Site not found")
+    
+    site.version = site_update.version
+    site.owner_name = site_update.owner_name
+    site.owner_email = site_update.owner_email
+    site.type = site_update.type
+    db.commit()
+    db.refresh(site)
+    return site
+
+@app.delete("/site/{site_id}", status_code=204)
+def delete_site(site_id: str, db: Session = Depends(get_db)):
+    """Delete a site and all its associated jobs and cookies."""
+    site = db.query(Site).filter(Site.id == site_id).first()
+    if not site:
+        raise HTTPException(status_code=404, detail="Site not found")
+    
+    db.delete(site)
+    db.commit()
+    return {"message": "Site deleted successfully"}
+
+
+@app.get("/result/{job_id}", response_model=dict)
+def get_scan_result(job_id: str, db: Session = Depends(get_db)):
+    """Get complete scan result for a specific job."""
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+
+    if job.status != JobStatus.COMPLETED:
+        return {"status": job.status, "message": "Scan not completed yet."}
     
-    # Calculate progress
-    progress = 0
-    if job.status == JobStatus.QUEUED:
-        progress = 0
-    elif job.status == JobStatus.RUNNING:
-        progress = 40
-    elif job.status == JobStatus.ENRICHING:
-        progress = 70
-    elif job.status == JobStatus.COMPLETED:
-        progress = 100
-    elif job.status == JobStatus.FAILED:
-        progress = 0
+    enriched_cookies = db.query(EnrichedCookieDB).filter(EnrichedCookieDB.job_id == job.id).all()
+
+    raw_cookies_dict = {rc.name: rc for rc in db.query(RawCookie).filter(RawCookie.job_id == job.id).all()}
+
+    cookie_results = []
+    for ec in enriched_cookies:
+
+        raw_cookie = raw_cookies_dict.get(ec.normalized_name) 
+        cookie_results.append({
+            "name": ec.normalized_name,
+            "category": ec.type,
+            "domain": ec.base_domain,
+            "purpose": ec.description,
+            "duration_human": ec.duration_human,
+            "secure": raw_cookie.secure if raw_cookie else False,
+            "httpOnly": raw_cookie.httponly if raw_cookie else False,
+            "vendor": ec.kb_source or ec.base_domain
+        })
+
+    return {
+        "url": job.site.url,
+        "scannedAt": job.completed_at.isoformat(),
+        "totalCookies": job.total_cookies,
+        "summaryByCategory": job.summary_by_category,
+        "cookies": cookie_results
+    }
+    
+@app.get("/status/{job_id}", response_model=dict)
+def get_job_status(job_id: str, db: Session = Depends(get_db)):
+    """Get the status of a specific job."""
+    job = db.query(Job).filter(Job.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
     
     return {
         "job_id": str(job.id),
         "status": job.status,
-        "progress": progress,
-        "created_at": job.created_at.isoformat(),
-        "completed_at": job.completed_at.isoformat() if job.completed_at else None,
         "error": job.error
     }
 
-@app.get("/result/{job_id}", response_model=List[EnrichedCookie])
-def get_job_result(job_id: str, db: Session = Depends(get_db)):
-    """Get enriched cookie results"""
-    job = db.query(Job).filter(Job.id == job_id).first()
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
-    
-    if job.status != JobStatus.COMPLETED:
-        raise HTTPException(status_code=400, detail=f"Job not completed. Status: {job.status}")
-    
-    # Get enriched cookies
-    cookies = db.query(EnrichedCookieDB).filter(EnrichedCookieDB.job_id == job_id).all()
-    
-    return [
-        EnrichedCookie(
-            cookie=c.normalized_name,
-            domain=c.base_domain,
-            description=c.description,
-            duration=c.duration_human,
-            duration_iso=c.duration_iso,
-            duration_human=c.duration_human,
-            type=c.type,
-            confidence=c.confidence,
-            kb_source=c.kb_source,
-            is_third_party=c.is_third_party
-        )
-        for c in cookies
-    ]
-
-@app.get("/download/{job_id}.csv")
-def download_csv(job_id: str, db: Session = Depends(get_db)):
-    """Download results as CSV"""
-    from fastapi.responses import StreamingResponse
-    import io
-    
-    job = db.query(Job).filter(Job.id == job_id).first()
-    if not job or job.status != JobStatus.COMPLETED:
-        raise HTTPException(status_code=404, detail="Results not found")
-    
-    cookies = db.query(EnrichedCookieDB).filter(EnrichedCookieDB.job_id == job_id).all()
-    
-    # Generate CSV
-    output = io.StringIO()
-    output.write("Cookie,Domain,Description,Duration,Type\n")
-    for c in cookies:
-        output.write(f'"{c.normalized_name}","{c.base_domain}","{c.description}","{c.duration_human}","{c.type}"\n')
-    
-    output.seek(0)
-    return StreamingResponse(
-        iter([output.getvalue()]),
-        media_type="text/csv",
-        headers={"Content-Disposition": f"attachment; filename=cookie-inventory-{job_id}.csv"}
-    )
-
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

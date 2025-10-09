@@ -3,7 +3,7 @@ import React from 'react';
 const HeaderTabs = () => {
   return (
     <div className="flex gap-6 border-b border-gray-200 mb-6">
-      <button className="pb-3 text-purple-600 border-b-2 border-purple-600 font-medium">
+      <button className="pb-3 text-gray-500 hover:text-gray-700">
         Systems
       </button>
       <button className="pb-3 text-gray-500 hover:text-gray-700">
@@ -27,7 +27,7 @@ const HeaderTabs = () => {
       <button className="pb-3 text-gray-500 hover:text-gray-700">
         Frequency
       </button>
-      <button className="pb-3 px-4 bg-purple-100 text-purple-700 rounded-md hover:bg-purple-200 font-medium -mb-[2px]">
+      <button className="pb-3 text-purple-600 border-b-2 border-purple-600 font-medium">
         Sites/Domains
       </button>
     </div>

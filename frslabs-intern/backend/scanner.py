@@ -1,13 +1,11 @@
 import asyncio
-import re
-from typing import List, Dict,Optional
-from playwright.async_api import async_playwright, Browser, BrowserContext
-from urllib.parse import urlparse
-from datetime import datetime
+from typing import List, Dict, Optional
+from playwright.async_api import async_playwright, Browser
 
 class PlaywrightScanner:
     def __init__(self):
         self.browser: Optional[Browser] = None
+        self.playwright: Optional[async_playwright] = None
         
     async def initialize(self):
         """Initialize browser"""
@@ -23,52 +21,37 @@ class PlaywrightScanner:
     
     async def scan_url(self, url: str, options: Dict) -> Dict:
         """Scan URL and collect cookies"""
-        
-        # --- MODIFICATION START ---
-        # Disguise the browser to avoid anti-bot detection
         context = await self.browser.new_context(
-            accept_downloads=False,
-            java_script_enabled=True,
-            # Add a common desktop User-Agent
-            user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36',
-            # Emulate a standard screen size
-            viewport={'width': 1920, 'height': 1080}
+            user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36'
         )
-        # --- MODIFICATION END ---
-        
         page = await context.new_page()
         
-        # Collect Set-Cookie headers from responses
+        # --- ADDED BACK: Logic to capture Set-Cookie headers ---
         set_cookie_headers = []
-        
         async def handle_response(response):
-            headers = await response.all_headers()
-            if 'set-cookie' in headers:
-                set_cookie_headers.append({
-                    'url': response.url,
-                    'set_cookie': headers['set-cookie']
-                })
-        
+            try:
+                headers = await response.all_headers()
+                if 'set-cookie' in headers:
+                    set_cookie_headers.append({
+                        'url': response.url,
+                        'headers': headers['set-cookie']
+                    })
+            except Exception as e:
+                print(f"Could not get headers for {response.url}: {e}")
+
         page.on('response', handle_response)
-        
+        # --- END OF ADDED BACK CODE ---
+
         try:
-            # Navigate to page
-            await page.goto(url, wait_until='networkidle', timeout=30000)
-            
-            # Wait specified time
+            await page.goto(url, wait_until='domcontentloaded', timeout=60000)
             await asyncio.sleep(options.get('wait_seconds', 10))
+            await self._auto_scroll(page)
+            await self._click_consent_button(page)
             
-            # Simulate user actions
-            if 'scroll' in options.get('simulate_user_actions', []):
-                await self._auto_scroll(page)
-            
-            if 'click_accept_if_present' in options.get('simulate_user_actions', []):
-                await self._click_consent_button(page)
-            
-            # Collect cookies from browser
+            # Collect cookies from browser context (most comprehensive method)
             browser_cookies = await context.cookies()
             
-            # Collect cookies from document.cookie
+            # --- ADDED BACK: Collect cookies from document.cookie ---
             js_cookies = await page.evaluate("document.cookie")
             
             return {
@@ -77,6 +60,7 @@ class PlaywrightScanner:
                 'set_cookie_headers': set_cookie_headers,
                 'visited_url': url
             }
+            # --- END OF ADDED BACK CODE ---
         
         finally:
             await context.close()
@@ -89,9 +73,10 @@ class PlaywrightScanner:
                     let totalHeight = 0;
                     const distance = 100;
                     const timer = setInterval(() => {
+                        const scrollHeight = document.body.scrollHeight;
                         window.scrollBy(0, distance);
                         totalHeight += distance;
-                        if (totalHeight >= document.body.scrollHeight) {
+                        if (totalHeight >= scrollHeight){
                             clearInterval(timer);
                             resolve();
                         }
@@ -103,19 +88,15 @@ class PlaywrightScanner:
     async def _click_consent_button(self, page):
         """Try to click common consent buttons"""
         selectors = [
-            'button:has-text("Accept")',
-            'button:has-text("Accept All")',
-            'button:has-text("I Accept")',
-            '[id*="accept"]',
-            '[class*="accept"]'
+            'button:has-text("Accept")', 'button:has-text("Accept All")',
+            'button:has-text("I Accept")', '[id*="accept"]', '[class*="accept"]'
         ]
-        
         for selector in selectors:
             try:
-                element = await page.query_selector(selector)
-                if element:
-                    await element.click()
-                    await asyncio.sleep(1)
+                button = page.locator(selector).first
+                if await button.is_visible(timeout=2000):
+                    await button.click(timeout=2000)
+                    await page.wait_for_timeout(1000)
                     break
-            except:
+            except Exception:
                 continue
